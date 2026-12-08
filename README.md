@@ -321,7 +321,7 @@ before exposing it. See `docs/RUNBOOK.md`.
 
 ## 📚 Further reading
 [`docs/MODEL_CARD.md`](docs/MODEL_CARD.md) · [`docs/DATA_CARD.md`](docs/DATA_CARD.md) ·
-[`docs/RUNBOOK.md`](docs/RUNBOOK.md) · [`docs/INTERVIEW_GUIDE.md`](docs/INTERVIEW_GUIDE.md)
+[`docs/RUNBOOK.md`](docs/RUNBOOK.md) ·
 
 ---
 
