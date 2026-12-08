@@ -1,0 +1,25 @@
+name: ci
+on: [push, pull_request, workflow_dispatch]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.13", cache: pip}
+      - run: sudo apt-get update && sudo apt-get install -y tesseract-ocr poppler-utils
+      - run: pip install -r requirements-dev.txt
+      - run: make test
+  image:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t loan-copilot .
+      - name: Smoke test (synthetic stand-in data, not the Kaggle file)
+        run: |
+          docker run -d --name app -p 8000:8000 -e TRAIN_ARGS="--demo --rows 8000 --trials 2" \
+            -e APP_API_KEYS=ci:officer:ci-only-key-000000000000000000 loan-copilot
+          for i in $(seq 1 90); do curl -sf localhost:8000/ready && break; sleep 5; done
+          curl -sf localhost:8000/ready
+          curl -sf -X POST -H "X-API-Key: ci-only-key-000000000000000000" localhost:8000/applications/sample/strong

@@ -1,0 +1,12 @@
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+artifacts/
+samples/
+mlflow.db
+mlruns/
+.env
+.venv/
+datasets/*.csv
+datasets/*.zip
+.git/

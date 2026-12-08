@@ -1,0 +1,5 @@
+-r requirements.txt
+pytest==9.1.1
+ruff==0.17.6
+# optional experiment tracking (USE_MLFLOW=1)
+mlflow==3.18.0

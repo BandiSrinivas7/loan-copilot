@@ -1,0 +1,75 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Loan Copilot</title><style>
+:root{--ink:#14213d;--bg:#f3f5f9;--card:#fff;--line:#d9dfeb;--accent:#1f5eff;--ok:#11734b;--warn:#9a5b00;--bad:#b3261e}
+*{box-sizing:border-box}body{margin:0;font:15px/1.5 system-ui,sans-serif;background:var(--bg);color:var(--ink)}
+header{background:var(--ink);color:#fff;padding:16px 24px}header h1{margin:0;font-size:20px}header p{margin:2px 0 0;opacity:.75}
+main{max-width:1100px;margin:auto;padding:16px;display:grid;gap:16px;grid-template-columns:360px 1fr}
+@media(max-width:800px){main{grid-template-columns:1fr}}
+section{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:16px;min-width:0}
+h2{font-size:15px;margin:0 0 10px}label{display:block;font-size:13px;margin-top:8px}
+label.check{display:flex;gap:8px;align-items:center}label.check input{width:auto}
+input,textarea,select{width:100%;padding:8px;border:1px solid var(--line);border-radius:6px;font:inherit;background:#fff;color:inherit}
+button{background:var(--accent);color:#fff;border:0;border-radius:6px;padding:8px 14px;margin:8px 6px 0 0;cursor:pointer;font:inherit}
+button.alt{background:#e7ecf8;color:var(--ink)}button.bad{background:var(--bad)}button.ok{background:var(--ok)}
+.badge{display:inline-block;padding:3px 10px;border-radius:20px;color:#fff;font-weight:600}.APPROVE{background:var(--ok)}.REFER{background:var(--warn)}.DECLINE{background:var(--bad)}
+pre{white-space:pre-wrap;background:#f7f9fd;border:1px solid var(--line);padding:12px;border-radius:8px;overflow:auto}
+.bar{display:grid;grid-template-columns:170px 1fr 60px;gap:8px;align-items:center;font-size:13px;margin:4px 0}.bar i{display:block;height:10px;border-radius:5px}
+.err{color:var(--bad)}.note{font-size:12.5px;color:#4a5670;margin:4px 0}[hidden]{display:none}
+</style></head><body>
+<header><h1>Loan Underwriting Copilot</h1><p id="sub">A credit officer makes every final decision.</p></header>
+<main><div>
+<section><h2>Try a sample applicant</h2><div id="samples"></div><div id="notes"></div></section>
+<section><h2 id="formtitle">Assess an applicant</h2><form id="form"></form></section>
+<section><h2>Ask the policy</h2><input id="q" placeholder="What credit score is declined?"><button id="askb">Ask</button><pre id="ans" hidden></pre></section>
+<section><label>API key (only if the server requires one)<input id="key" type="password" autocomplete="off"></label></section>
+</div><div>
+<p id="msg" class="err" role="alert"></p>
+<section id="empty">Pick a sample or enter an applicant to start.</section>
+<div id="case" hidden>
+<section><h2 id="title"></h2><span id="rec" class="badge"></span> <span id="pd"></span></section>
+<section><h2>Why: top model factors</h2><div id="factors"></div></section>
+<section><h2>Policy findings</h2><div id="findings"></div></section>
+<section><h2>Credit memo</h2><pre id="memo"></pre></section>
+<section><h2>Officer decision</h2><div id="done"></div><div id="decide"><label>Officer name (taken from your API key when keys are configured)<input id="officer"></label>
+<label>Reason (required to override)<textarea id="reason" rows="2"></textarea></label>
+<button class="ok" data-d="APPROVE">Approve</button><button class="bad" data-d="DECLINE">Decline</button></div></section>
+<section><h2>Audit trail</h2><pre id="audit"></pre></section>
+</div></div></main>
+<script>
+const $=id=>document.getElementById(id);let current=null,profile=null;
+addEventListener('unhandledrejection',e=>e.preventDefault()); // errors are shown in #msg
+const el=(tag,text,cls)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e};
+async function call(url,opt={}){$('msg').textContent='';opt.headers={...(opt.headers||{}),'X-API-Key':$('key').value};
+ const r=await fetch(url,opt);const j=await r.json().catch(()=>({}));
+ if(!r.ok){const m=typeof j.detail==='string'?j.detail:'Request failed ('+r.status+')';$('msg').textContent=m;throw new Error(m)}return j}
+async function show(c){current=c.case_id;$('empty').hidden=true;$('case').hidden=false;
+ $('title').textContent=c.applicant_name+' · case '+c.case_id;$('rec').textContent=c.recommendation;$('rec').className='badge '+c.recommendation;
+ $('pd').textContent='Probability of default '+(c.risk.pd*100).toFixed(1)+'% ('+c.risk.band+' risk)';
+ const max=Math.max(...c.risk.factors.map(f=>Math.abs(f.impact)),.001);
+ $('factors').replaceChildren(...c.risk.factors.map(f=>{const row=el('div','','bar'),track=el('div',''),i=el('i','');
+  i.style.width=Math.abs(f.impact)/max*100+'%';i.style.background=f.impact>0?'var(--bad)':'var(--ok)';i.title=f.direction;track.append(i);
+  row.append(el('span',f.label||f.feature),track,el('span',(f.impact>0?'+':'')+f.impact.toFixed(2)));return row}),el('small','Red raises risk, green lowers it (log-odds, compared with the average applicant).'));
+ $('findings').replaceChildren(...(c.findings.length?c.findings.map(f=>{const d=document.createElement('details');d.append(el('summary','['+f.clause+'] '+f.message),el('p',f.policy_text));return d}):[el('p','No policy exceptions.')]));
+ $('memo').textContent=c.memo;const d=c.decision;$('decide').hidden=!!d;
+ $('done').textContent=d?d.decision+' by '+d.officer+(d.override?' (override: '+d.reason+')':''):'';
+ const a=await call('/cases/'+c.case_id+'/audit');$('audit').textContent=a.map(e=>e.ts+'  '+e.event).join('\n')}
+function buildForm(){const f=$('form');f.replaceChildren();
+ if(profile.documents){
+  for(const [n,l] of [['salary_slip','Salary slip'],['bank_statement','Bank statement'],['kyc','KYC summary']]){const lab=el('label',l);const i=document.createElement('input');i.type='file';i.name=n;i.required=true;lab.append(i);f.append(lab)}
+  for(const [n,l,v] of [['loan_amount','Loan amount (INR)',500000],['tenure_months','Tenure (months)',36],['credit_score','Credit score',720]]){const lab=el('label',l);const i=document.createElement('input');i.type='number';i.name=n;i.value=v;i.required=true;lab.append(i);f.append(lab)}
+ }else for(const d of profile.fields){
+  const lab=el('label',d.label);let i;
+  if(d.type==='select'){i=document.createElement('select');for(const o of d.options){const op=el('option',o);op.value=o;i.append(op)}i.value=d.default}
+  else{i=document.createElement('input');i.type=d.type;if(d.type==='checkbox'){i.checked=!!d.default;lab.className='check';lab.prepend(i)}else{i.value=d.default;for(const k of['min','max','step'])if(d[k]!=null)i[k]=d[k];if(d.type==='number')i.required=true}}
+  i.name=d.name;i.dataset.type=d.type;if(d.type!=='checkbox')lab.append(i);f.append(lab)}
+ f.append(el('button','Assess'))}
+$('form').onsubmit=async e=>{e.preventDefault();
+ if(profile.documents)return show(await call('/applications',{method:'POST',body:new FormData(e.target)}));
+ const body={};for(const i of e.target.elements){if(!i.name)continue;body[i.name]=i.dataset.type==='checkbox'?i.checked:i.dataset.type==='number'?Number(i.value):i.value}
+ show(await call('/applications/form',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}))};
+for(const b of document.querySelectorAll('[data-d]'))b.onclick=async()=>show(await call('/cases/'+current+'/decision',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({officer:$('officer').value,decision:b.dataset.d,reason:$('reason').value})}));
+$('askb').onclick=async()=>{const j=await call('/ask?q='+encodeURIComponent($('q').value));$('ans').hidden=false;$('ans').textContent=j.answer+(j.citations.length?'\n\nSources: '+j.citations.map(c=>c.clause).join(', '):'')};
+(async()=>{profile=await (await fetch('/profile')).json();$('sub').textContent=profile.title+'. A credit officer makes every final decision.';
+ for(const n of profile.samples){const b=el('button',n.replace('_',' '),'alt');b.onclick=async()=>show(await call('/applications/sample/'+n,{method:'POST'}));$('samples').append(b)}
+ $('notes').replaceChildren(...profile.notes.map(t=>el('p',t,'note')));buildForm()})();
+</script></body></html>

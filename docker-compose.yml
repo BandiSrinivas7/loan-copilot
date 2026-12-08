@@ -1,0 +1,16 @@
+services:
+  api:
+    build: .
+    ports: ["8000:8000"]
+    environment:
+      APP_ENV: production
+      MODEL_PROFILE: loan_default
+      APP_API_KEYS: ${APP_API_KEYS:?set APP_API_KEYS, see .env.example}
+      RATE_LIMIT_PER_MIN: ${RATE_LIMIT_PER_MIN:-120}
+      TRAIN_ARGS: ${TRAIN_ARGS:-}
+    volumes:
+      - artifacts:/srv/artifacts
+      - ./datasets:/srv/datasets:ro
+    restart: unless-stopped
+volumes:
+  artifacts:
